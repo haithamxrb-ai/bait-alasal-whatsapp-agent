@@ -1,0 +1,14 @@
+{
+  "name": "bait-alasal-whatsapp-agent",
+  "version": "1.0.0",
+  "description": "وكيل واتساب تجريبي لمتجر بيت العسل، مبني على Claude",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "node-fetch": "^2.7.0",
+    "dotenv": "^16.4.5"
+  }
+}
