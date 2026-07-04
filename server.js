@@ -1,5 +1,5 @@
 // وكيل واتساب — "بيت العسل" (عميل تجريبي للتعلم)
-// يستقبل الرسائل عبر WhatsApp Cloud API من ميتا، يسأل Claude، يرد على الزبون.
+// يستقبل الرسائل عبر WhatsApp Cloud API من ميتا، يسأل Gemini (مجاني)، يرد على الزبون.
 
 const express = require('express');
 const fetch = require('node-fetch');
@@ -11,7 +11,7 @@ app.use(express.json());
 const {
   VERIFY_TOKEN,        // كلمة سر تخترعها أنت، تُستخدم لتأكيد الويب هوك مع ميتا
   WHATSAPP_TOKEN,       // التوكن الدائم لحساب واتساب بزنس
-  ANTHROPIC_API_KEY,    // مفتاح Claude API
+  GEMINI_API_KEY,       // مفتاح Gemini API المجاني من aistudio.google.com
   PHONE_NUMBER_ID,      // رقم هوية رقم واتساب بزنس (من لوحة تحكم ميتا)
   PORT
 } = process.env;
@@ -57,38 +57,38 @@ app.post('/webhook', async (req, res) => {
   const text = message.text.body;
 
   try {
-    const reply = await getClaudeReply(from, text);
+    const reply = await getAIReply(from, text);
     await sendWhatsAppMessage(from, reply);
   } catch (err) {
     console.error('خطأ في معالجة الرسالة:', err);
   }
 });
 
-// --- ٣. سؤال Claude والرد، مع الاحتفاظ بتاريخ قصير للمحادثة ---
-async function getClaudeReply(userId, userText) {
+// --- ٣. سؤال Gemini والرد، مع الاحتفاظ بتاريخ قصير للمحادثة ---
+async function getAIReply(userId, userText) {
   const history = conversations.get(userId) || [];
-  history.push({ role: 'user', content: userText });
+  history.push({ role: 'user', parts: [{ text: userText }] });
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const model = 'gemini-2.5-flash'; // موديل مجاني ومستقر حالياً
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+  const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-api-key': ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01'
+      'x-goog-api-key': GEMINI_API_KEY
     },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 400,
-      system: SYSTEM_PROMPT,
-      messages: history
+      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: history
     })
   });
 
   const data = await response.json();
-  const textBlock = data.content?.find(b => b.type === 'text');
-  const reply = textBlock ? textBlock.text : 'عذراً، ما قدرت أرد عليك الحين، حاول مرة ثانية.';
+  const reply = data.candidates?.[0]?.content?.parts?.[0]?.text
+    || 'عذراً، ما قدرت أرد عليك الحين، حاول مرة ثانية.';
 
-  history.push({ role: 'assistant', content: reply });
+  history.push({ role: 'model', parts: [{ text: reply }] });
   conversations.set(userId, history.slice(-20)); // آخر ٢٠ رسالة فقط
 
   return reply;
